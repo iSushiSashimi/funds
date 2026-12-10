@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = (v, d = 2) => v == null ? '–' : Number(v).toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d });
   const dateCH = (s) => s ? s.split('-').reverse().join('.') : '–';
-  let jwt = null, jwtExp = 0, fondsRows = [];
+  let jwt = null, jwtExp = 0, fondsRows = [], loggedIn = false, pending = null;
 
   function el(tag, props = {}, kids = []) {
     const e = document.createElement(tag);
@@ -16,7 +16,10 @@
   }
   function msg(text) { $('db_msg').textContent = text || ''; $('db_msg').hidden = !text; }
   function err(text) { $('db_err').textContent = text || ''; $('db_err').hidden = !text; }
-  function show(which) { ['db_login', 'db_reset', 'db_view'].forEach(id => $(id).hidden = id !== which); }
+  function show(which) {
+    ['db_login', 'db_reset', 'db_view'].forEach(id => $(id).hidden = id !== which);
+    loggedIn = which === 'db_view'; renderSave();
+  }
 
   async function auth(path, body, method) {
     const r = await fetch(AUTH + path, {
@@ -47,18 +50,73 @@
     throw new Error('Nicht angemeldet.');
   }
 
+  async function apiPost(path, bodyText) {
+    for (let i = 0; i < 2; i++) {
+      const t = await getJwt(i > 0);
+      if (!t) throw new Error('Nicht angemeldet.');
+      const r = await fetch(API + path, { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: bodyText });
+      if (r.status === 401 && i === 0) continue;
+      const txt = await r.text();
+      let data = null; try { data = JSON.parse(txt); } catch (e) { /* kein JSON */ }
+      if (!r.ok) throw new Error(r.status === 403 ? 'Keine Berechtigung (nur für freigegebene Konten).' : ((data && data.message) || ('Datenbank-Fehler ' + r.status)));
+      return data;
+    }
+    throw new Error('Nicht angemeldet.');
+  }
+
+  function renderSave() {
+    const box = $('dbsave'); if (!box) return;
+    box.hidden = !pending;
+    if (!pending) return;
+    const btn = $('dbsave_btn'), info = $('dbsave_info');
+    if (pending.err) { info.textContent = 'Die Daten für die Datenbank konnten nicht aufbereitet werden: ' + pending.err; btn.disabled = true; return; }
+    const l = pending.obj.lieferung;
+    info.textContent = 'Lieferung vom ' + dateCH(l.lieferdatum) + ' (' + l.datei + '), ' + l.anzahl_fonds + ' Fonds, ' +
+      Number(l.anzahl_positionen).toLocaleString('de-CH') + ' Positionen. Eine gespeicherte Lieferung mit gleichem Datum und Dateinamen wird ersetzt.';
+    btn.disabled = !loggedIn || pending.saved;
+    if (!loggedIn && !pending.saved) $('dbsave_msg').textContent = 'Zum Speichern oben im Bereich «Gespeicherte Ergebnisse» anmelden.';
+    else if ($('dbsave_msg').textContent.startsWith('Zum Speichern')) $('dbsave_msg').textContent = '';
+  }
+
+  window.fundDb = {
+    offerSave(json, e) {
+      $('dbsave_msg').textContent = '';
+      if (!json && !e) { pending = null; renderSave(); return; }
+      try { pending = { json, err: e, obj: json ? JSON.parse(json) : null, saved: false }; }
+      catch (x) { pending = { err: 'Daten unlesbar.', obj: null }; }
+      renderSave();
+    }
+  };
+
+  $('dbsave_btn').addEventListener('click', async () => {
+    if (!pending || !pending.obj) return;
+    const l = pending.obj.lieferung, btn = $('dbsave_btn'), m = $('dbsave_msg');
+    try {
+      const ex = await api('/lieferung?select=id&lieferdatum=eq.' + l.lieferdatum + '&datei=eq.' + encodeURIComponent(l.datei));
+      if (ex.length && !confirm('Die Lieferung vom ' + dateCH(l.lieferdatum) + ' (' + l.datei + ') ist bereits gespeichert und wird ersetzt. Fortfahren?')) return;
+      btn.disabled = true; m.textContent = 'Wird gespeichert …';
+      const r = await apiPost('/rpc/lieferung_laden', '{"daten":' + pending.json + '}');
+      pending.saved = true;
+      m.textContent = (r.ersetzt ? 'Ersetzt' : 'Gespeichert') + ': ' + r.fonds + ' Fonds, ' + Number(r.position).toLocaleString('de-CH') + ' Positionen, ' +
+        r.aufteilung + ' Aufteilungs- und ' + r.fund_splitting + ' Fund-Splitting-Zeilen.';
+      await openView(r.id);
+    } catch (x) { m.textContent = 'Fehler: ' + x.message; btn.disabled = false; }
+  });
+
   async function who() {
     const r = await auth('/get-session');
     const u = r.ok && r.data && r.data.user;
     $('db_user').textContent = u ? 'Angemeldet: ' + u.email : '';
   }
 
-  async function openView() {
+  async function openView(selectId) {
     err(''); show('db_view'); await who();
-    const lief = await api('/lieferung?select=id,lieferdatum,datei,anzahl_fonds,anzahl_positionen&order=lieferdatum.desc');
+    const lief = await api('/lieferung?select=id,lieferdatum,datei,anzahl_fonds,anzahl_positionen&order=lieferdatum.desc,id.desc');
     const sel = $('db_lief'); sel.innerHTML = '';
-    lief.forEach(l => sel.append(new Option(dateCH(l.lieferdatum) + ' · ' + l.anzahl_fonds + ' Fonds', l.id)));
-    if (!lief.length) { $('db_kpis').textContent = 'Noch keine Lieferung gespeichert.'; return; }
+    lief.forEach(l => sel.append(new Option(dateCH(l.lieferdatum) + ' · ' + l.datei + ' · ' + l.anzahl_fonds + ' Fonds', l.id)));
+    $('db_delete').disabled = !lief.length;
+    if (!lief.length) { $('db_fonds').innerHTML = ''; ['dbt_auf', 'dbt_fs', 'dbt_pos'].forEach(id => $(id).innerHTML = ''); $('db_kpis').textContent = 'Noch keine Lieferung gespeichert.'; return; }
+    if (selectId) sel.value = String(selectId);
     await loadLieferung();
   }
 
@@ -180,6 +238,15 @@
     history.replaceState(null, '', location.pathname);
     $('db_new1').value = $('db_new2').value = '';
     show('db_login'); msg('Passwort gespeichert. Sie können sich jetzt anmelden.');
+  });
+
+  $('db_delete').addEventListener('click', async () => {
+    const sel = $('db_lief'), id = sel.value; if (!id) return;
+    const label = sel.options[sel.selectedIndex].text;
+    if (!confirm('Lieferung «' + label + '» mit allen Ergebnissen endgültig aus der Datenbank löschen?')) return;
+    err(''); msg('');
+    try { await apiPost('/rpc/lieferung_loeschen', JSON.stringify({ lieferung_id: Number(id) })); await openView(); msg('Lieferung «' + label + '» gelöscht.'); }
+    catch (x) { err(x.message); }
   });
 
   $('db_logout').addEventListener('click', async () => {

@@ -78,6 +78,8 @@
   .okmsg { background: #e8f5ec; color: #0a5c1c; border: 1px solid #b9e0c3; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
   .dbbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .dbsel { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 12px; }
+  .dbsave { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 8px; padding: 12px 14px; margin: 10px 0 14px; display: grid; gap: 8px; }
+  .btn.danger { background: #fff; color: var(--bad); border: 1px solid var(--bad); }
   .bar { display: inline-block; height: 8px; background: var(--blue); border-radius: 2px; vertical-align: middle; }
   [hidden] { display: none !important; }
 </style>
@@ -117,6 +119,7 @@
       <div class="dbsel">
         <label>Lieferung <select id="db_lief" aria-label="Lieferung"></select></label>
         <label>Fonds <select id="db_fonds" aria-label="Fonds"></select></label>
+        <button class="btn danger" type="button" id="db_delete">Lieferung löschen</button>
         <button class="btn ghost" type="button" id="db_logout">Abmelden</button>
       </div>
       <div class="kpis" id="db_kpis"></div>
@@ -168,6 +171,10 @@
   <section class="card" id="results" hidden>
     <h2><span class="step">3</span>Ergebnisse</h2>
     <div id="notes" class="note"></div>
+    <div id="dbsave" class="dbsave" hidden>
+      <div><b>In der Datenbank speichern</b><br><span class="note" id="dbsave_info"></span></div>
+      <div class="row"><button class="btn" type="button" id="dbsave_btn">Lieferung speichern</button><span class="note" id="dbsave_msg" role="status"></span></div>
+    </div>
     <div class="tabs" role="tablist" id="tabs">
       <button role="tab" data-t="t_dl" aria-selected="true">⬇ Downloads</button>
       <button role="tab" data-t="t_ov">Übersicht</button>
@@ -208,7 +215,7 @@ const FILES = {
   'GICS_Statistik_je_Fonds.xlsx': ['GICS-Statistik (Excel)', 'Sektoren, Industriegruppen, Sub-Industrien.'],
 };
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf', csv: 'text/csv' };
-let worker, ready = false, csvBuf = null, inspected = false, blobUrls = [];
+let worker, ready = false, csvBuf = null, csvName = '', inspected = false, blobUrls = [];
 
 function engine(state, text) { $('engdot').className = 'dot ' + (state || ''); $('engtxt').textContent = text; }
 function canRun() { $('runbtn').disabled = !(ready && inspected); }
@@ -235,7 +242,7 @@ function startWorker() {
 async function takeFile(file) {
   if (!file) return;
   $('csvname').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(1) + ' MB';
-  csvBuf = await file.arrayBuffer(); inspected = false; canRun();
+  csvName = file.name; csvBuf = await file.arrayBuffer(); inspected = false; canRun();
   showErr('inerr', ''); $('results').hidden = true;
   if (ready) inspect(); else engine('', 'Datei geladen. Warte auf Analyse-Umgebung …');
 }
@@ -281,6 +288,7 @@ function showResults(s) {
   const ch = $('t_ch'); ch.innerHTML = '';
   s.charts.forEach(c => { const d = document.createElement('div'); const h = document.createElement('h4'); h.textContent = c.title;
     const img = new Image(); img.src = 'data:image/png;base64,' + c.png; img.alt = c.title; d.append(h, img); ch.append(d); });
+  if (window.fundDb) window.fundDb.offerSave(s.db || null, s.dbError || null);
   $('results').hidden = false; selectTab('t_dl'); $('results').scrollIntoView({ behavior: 'smooth' });
   $('runbtn').disabled = false; $('runbtn').textContent = '↻ Analyse neu starten';
 }
@@ -300,7 +308,8 @@ drop.addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
 $('runbtn').addEventListener('click', async () => {
   $('runbtn').disabled = true; showErr('runerr', ''); setStep(0);
   const tf = $('tpl').files[0];
-  worker.postMessage({ type: 'run', tpl: tf ? await tf.arrayBuffer() : null });
+  if (window.fundDb) window.fundDb.offerSave(null);
+  worker.postMessage({ type: 'run', tpl: tf ? await tf.arrayBuffer() : null, name: csvName });
 });
 
 startWorker();

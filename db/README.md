@@ -19,6 +19,18 @@ Benutzer werden in der Neon-Konsole unter «Auth» angelegt. Das Passwort setzt 
 
 ## Neue Lieferung laden
 
+**Über die Web-Seite (empfohlen):** anmelden, CSV hochladen, «Analyse starten», dann «Lieferung speichern».
+Die Seite ruft die Funktion `lieferung_laden(daten jsonb)` auf (eine Transaktion; gleiches Lieferdatum + Dateiname
+wird ersetzt). «Lieferung löschen» ruft `lieferung_loeschen(lieferung_id)` auf. Beide Funktionen prüfen
+`darf_schreiben()`: Nur Benutzer in der Tabelle `schreibrecht` (user_id aus Neon Auth) dürfen schreiben.
+Weitere Berechtigung erteilen:
+
+```sql
+INSERT INTO schreibrecht (user_id, bemerkung) VALUES ('<Neon-Auth-User-ID>', '<Bemerkung>');
+```
+
+**Per Skript:**
+
 1. Ergebnisse mit der App erzeugen (`Fonds_Aufteilung_Erfassung.csv`, `Fund_Splitting_alle_Fonds.xlsx`).
 2. SQL erzeugen und laden (eine bereits geladene Lieferung mit gleichem Datum und Dateinamen wird ersetzt):
 
