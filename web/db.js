@@ -19,6 +19,7 @@
   function show(which) {
     ['db_login', 'db_reset', 'db_view'].forEach(id => $(id).hidden = id !== which);
     loggedIn = which === 'db_view'; renderSave();
+    $('db_logout').hidden = !loggedIn;
   }
 
   async function auth(path, body, method) {
@@ -250,7 +251,8 @@
   });
 
   $('db_logout').addEventListener('click', async () => {
-    await auth('/sign-out', {}); jwt = null; $('db_user').textContent = ''; msg('Abgemeldet.'); show('db_login');
+    try { await auth('/sign-out', {}); } catch (x) { /* lokal trotzdem abmelden */ }
+    jwt = null; $('db_user').textContent = ''; $('db_pw').value = ''; err(''); show('db_login'); msg('Sie sind abgemeldet.');
   });
 
   (async () => {

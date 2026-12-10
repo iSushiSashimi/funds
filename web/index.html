@@ -76,6 +76,8 @@
   .db-login input { font: inherit; padding: 8px 10px; border: 1px solid #b9c3d3; border-radius: 6px; }
   .linkbtn { background: none; border: 0; color: var(--blue); cursor: pointer; padding: 0; text-decoration: underline; font-size: 14px; }
   .okmsg { background: #e8f5ec; color: #0a5c1c; border: 1px solid #b9e0c3; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+  .dbuser { display: flex; gap: 10px; align-items: center; }
+  .btn.small { padding: 6px 12px; font-size: 13px; }
   .dbbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .dbsel { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 12px; }
   .dbsave { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 8px; padding: 12px 14px; margin: 10px 0 14px; display: grid; gap: 8px; }
@@ -95,7 +97,8 @@
   <section class="card" id="db">
     <div class="dbbar">
       <h2 style="margin:0">Gespeicherte Ergebnisse (Datenbank)</h2>
-      <span class="note" id="db_user"></span>
+      <span class="dbuser"><span class="note" id="db_user"></span>
+        <button class="btn ghost small" type="button" id="db_logout" hidden>Abmelden</button></span>
     </div>
     <div id="db_msg" class="okmsg" hidden></div>
     <div id="db_err" class="err" hidden></div>
@@ -120,7 +123,6 @@
         <label>Lieferung <select id="db_lief" aria-label="Lieferung"></select></label>
         <label>Fonds <select id="db_fonds" aria-label="Fonds"></select></label>
         <button class="btn danger" type="button" id="db_delete">Lieferung löschen</button>
-        <button class="btn ghost" type="button" id="db_logout">Abmelden</button>
       </div>
       <div class="kpis" id="db_kpis"></div>
       <div class="tabs" role="tablist" id="db_tabs">
