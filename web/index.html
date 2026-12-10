@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fonds-Analyse · Fund Splitting</title>
+<meta name="description" content="SIX Fund-Full-Holdings-CSV hochladen und im Browser analysieren: GICS-Sektoren, Währungen, Regionen, Fund Splitting, PDF-Bericht.">
+<style>
+  :root {
+    --navy: #1f3864; --blue: #257de0; --blue-50: #eaf2fc; --ink: #1b2330; --muted: #5d6675; --line: #dfe3ea;
+    --bg: #f6f7f9; --panel: #ffffff; --orange: #f4b183; --ok: #0a7d24; --bad: #c0392b;
+    --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 var(--font); color: var(--ink); background: var(--bg); }
+  header { background: var(--navy); color: #fff; }
+  header .in, main { max-width: 1180px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+  header .in { padding-block: 34px 30px; }
+  header h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.01em; }
+  header p { margin: 0; color: #cfd8ea; max-width: 70ch; }
+  header .tag { display: inline-block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; background: rgba(255,255,255,.12); padding: 2px 8px; border-radius: 4px; margin-bottom: 10px; }
+  main { padding-block: 26px 60px; display: grid; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; min-width: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 18px; }
+  .step { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 13px; margin-right: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .drop { flex: 1 1 320px; border: 2px dashed #b9c3d3; border-radius: 10px; padding: 18px; text-align: center; background: #fbfcfe; cursor: pointer; }
+  .drop.over { border-color: var(--blue); background: var(--blue-50); }
+  .drop strong { color: var(--navy); }
+  .opt { flex: 1 1 260px; font-size: 14px; color: var(--muted); }
+  .opt input { display: block; margin-top: 6px; }
+  button { font: inherit; }
+  .btn { background: var(--navy); color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 600; cursor: pointer; }
+  .btn:disabled { background: #a8b2c4; cursor: not-allowed; }
+  .btn.ghost { background: #fff; color: var(--navy); border: 1px solid var(--navy); }
+  .engine { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #f2a600; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 4px 0 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .kpi small { color: var(--muted); display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .kpi b { font-size: 24px; font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); }
+  .err { background: #fdecea; color: #8a1f17; border: 1px solid #f5c2bd; border-radius: 8px; padding: 10px 14px; white-space: pre-wrap; font-size: 14px; }
+  .steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+  .steps li { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+  .steps li.run { color: var(--ink); font-weight: 600; } .steps li.done { color: var(--ok); }
+  .steps li::before { content: "○"; width: 16px; } .steps li.run::before { content: "◔"; } .steps li.done::before { content: "✓"; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  thead th { background: var(--navy); color: #fff; font-weight: 600; position: sticky; top: 0; }
+  .num { text-align: right; }
+  td.hi, tr.hi td { background: var(--orange) !important; font-weight: 700; }
+  tr.mark td { background: var(--blue-50); } tr.zero td, td.zero { color: #9aa1ad; }
+  table.mx th.fund span { display: block; white-space: nowrap; } table.mx th.fund small { color: var(--muted); font-weight: 400; }
+  table.mx tbody th { background: #fff; font-weight: 600; }
+  table.mx thead th { font-size: 12px; max-width: 90px; }
+  tfoot td { font-weight: 700; background: #d9e1f2; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .tabs button { background: none; border: 0; padding: 9px 12px; cursor: pointer; color: var(--muted); border-bottom: 3px solid transparent; }
+  .tabs button[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--blue); font-weight: 600; }
+  .tabs button:focus-visible, .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .dl { display: grid; gap: 10px; }
+  .dl .item { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; flex-wrap: wrap; }
+  .dl .item span { color: var(--muted); font-size: 13px; display: block; }
+  .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+  .dt h4 { margin: 6px 0; } .dt table { width: 100%; }
+  .charts { display: grid; gap: 22px; } .charts img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .charts h4 { margin: 0 0 6px; }
+  select { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid #b9c3d3; max-width: 100%; }
+  footer { font-size: 13px; color: var(--muted); }
+  footer ul { margin: 6px 0 0; padding-left: 18px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <span class="tag">Testversion</span>
+  <h1>Fonds-Analyse · Fund Splitting</h1>
+  <p>SIX-Lieferung «Fund Full Holdings» als CSV hochladen und auswerten: GICS-Sektoren, Währungen, Regionen, Anlageklassen und das Fund-Splitting-Schema. Die Daten bleiben in Ihrem Browser und werden nicht übertragen.</p>
+</div></header>
+
+<main>
+  <section class="card" id="upload">
+    <h2><span class="step">1</span>Datei hochladen</h2>
+    <div class="row">
+      <label class="drop" id="drop" for="csv">
+        <strong>CSV-Datei hier ablegen</strong> oder klicken zum Auswählen<br>
+        <span class="note" id="csvname">SIX «Fund Full Holdings», Trennzeichen ;</span>
+        <input type="file" id="csv" accept=".csv,text/csv" hidden>
+      </label>
+      <div class="opt">Fund-Splitting-Vorlage (optional)
+        <input type="file" id="tpl" accept=".xlsx">
+        <span class="note">Ohne eigene Vorlage wird die Standard-Vorlage verwendet.</span>
+      </div>
+    </div>
+    <p class="engine"><span class="dot" id="engdot"></span><span id="engtxt">Analyse-Umgebung wird vorbereitet … (beim ersten Aufruf ca. 20–40 Sekunden)</span></p>
+    <div id="inerr" class="err" hidden></div>
+  </section>
+
+  <section class="card" id="preview" hidden>
+    <h2><span class="step">2</span>Inhalt prüfen und Analyse starten</h2>
+    <div class="kpis">
+      <div class="kpi"><small>Lieferung</small><b id="k_del">–</b></div>
+      <div class="kpi"><small>Fonds</small><b id="k_f">–</b></div>
+      <div class="kpi"><small>Positionen</small><b id="k_p">–</b></div>
+      <div class="kpi"><small>Stichtage</small><b id="k_s">–</b></div>
+    </div>
+    <p class="note" id="stichnote"></p>
+    <details><summary>Fonds in der Datei</summary><div class="scroll"><table id="fundtab"></table></div></details>
+    <p><button class="btn" id="runbtn" disabled>▶ Analyse starten</button></p>
+    <ul class="steps" id="steps" hidden>
+      <li>Fund Splitting (Vorlage)</li><li>Fonds-Aufteilung (Excel + CSV)</li><li>GICS-Statistik</li><li>PDF mit Statistiken und Grafiken</li><li>Ergebnisse aufbereiten</li>
+    </ul>
+    <div id="runerr" class="err" hidden></div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <h2><span class="step">3</span>Ergebnisse</h2>
+    <div id="notes" class="note"></div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-t="t_dl" aria-selected="true">⬇ Downloads</button>
+      <button role="tab" data-t="t_ov">Übersicht</button>
+      <button role="tab" data-t="t_gics">GICS-Sektoren</button>
+      <button role="tab" data-t="t_ccy">Währungen</button>
+      <button role="tab" data-t="t_reg">Regionen</button>
+      <button role="tab" data-t="t_fund">Fonds im Detail</button>
+      <button role="tab" data-t="t_ch">Grafiken</button>
+    </div>
+    <div id="t_dl" class="tab dl"></div>
+    <div id="t_ov" class="tab scroll" hidden></div>
+    <div id="t_gics" class="tab" hidden><div class="scroll" id="gics"></div><p class="note">Anteil in % des Fondsvermögens. «Diverse» = keinem GICS-Sektor zugewiesen, über 5 % orange.</p></div>
+    <div id="t_ccy" class="tab" hidden><div class="scroll" id="ccy"></div><p class="note">Nur die 15 Listenwährungen der Vorlage; CNY zählt zu HKD, alle übrigen Währungen und Positionen ohne Währung zu DIV (Risk Currency DIV).</p></div>
+    <div id="t_reg" class="tab" hidden><div class="scroll" id="reg"></div><p class="note">Region nach Sitz des Emittenten (eigene Zuordnung). Offshore-Domizile: Cayman Islands, Bermuda, Jersey, Curacao, Liberia.</p></div>
+    <div id="t_fund" class="tab" hidden><p><select id="fundsel" aria-label="Fonds auswählen"></select></p><div class="details" id="detail"></div></div>
+    <div id="t_ch" class="tab charts" hidden></div>
+  </section>
+
+  <footer class="card">
+    <strong>Regeln der Auswertung</strong>
+    <ul>
+      <li>Gewicht = Summe <code>marketValueWeight</code> je Kategorie, in % des Fondsvermögens.</li>
+      <li>Währungen: EUR, AUD, BRL, CAD, HKD, INR, JPY, NOK, ZAR, KRW, SGD, CHF, TWD, GBP, USD; CNY → HKD; alle anderen → Risk Currency DIV.</li>
+      <li>Land = Sitz des Emittenten (<code>positionIssuerDomicile</code>); Regionen eigene Zuordnung nach Kontinent.</li>
+      <li>GICS-Sektor aus den ersten 2 Stellen von <code>positionGICSSectorCode</code>; nicht zugewiesen = «Diverse».</li>
+      <li>Fund Splitting: auf eine Nachkommastelle gerundet, jeder Block ergibt 100.0.</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const FILES = {
+  'Fund_Splitting_alle_Fonds.xlsx': ['Fund Splitting nach Vorlage', 'Ein Reiter pro ISIN im Layout der Fund-Splitting-Vorlage.'],
+  'Fonds_Aufteilung_je_ISIN.pdf': ['PDF-Bericht', 'Titelseite, Fondsseiten, Statistiken, Grafiken, klickbare Links.'],
+  'Fonds_Aufteilung.xlsx': ['Fonds-Aufteilung (Excel)', 'Anlageklasse, Währung, Region, Land, GICS je Fonds.'],
+  'Fonds_Aufteilung_Erfassung.csv': ['Erfassungsliste (CSV)', 'Flache Liste für den Import in ein System.'],
+  'GICS_Statistik_je_Fonds.xlsx': ['GICS-Statistik (Excel)', 'Sektoren, Industriegruppen, Sub-Industrien.'],
+};
+const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf', csv: 'text/csv' };
+let worker, ready = false, csvBuf = null, inspected = false, blobUrls = [];
+
+function engine(state, text) { $('engdot').className = 'dot ' + (state || ''); $('engtxt').textContent = text; }
+function canRun() { $('runbtn').disabled = !(ready && inspected); }
+function showErr(el, text) { $(el).textContent = text; $(el).hidden = !text; }
+
+function startWorker() {
+  worker = new Worker('worker.js');
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === 'status') engine('', m.data);
+    else if (m.type === 'ready') { ready = true; engine('ok', 'Analyse-Umgebung bereit.'); if (csvBuf && !inspected) inspect(); canRun(); }
+    else if (m.type === 'inspected') showPreview(m.data);
+    else if (m.type === 'progress') setStep(m.data);
+    else if (m.type === 'done') showResults(m.data);
+    else if (m.type === 'error') {
+      if (!ready) engine('bad', 'Analyse-Umgebung konnte nicht geladen werden. Bitte Seite neu laden.');
+      const target = $('steps').hidden ? 'inerr' : 'runerr';
+      showErr(target, 'Fehler: ' + m.data); $('runbtn').disabled = false;
+    }
+  };
+  worker.onerror = (e) => engine('bad', 'Fehler beim Start: ' + e.message);
+  worker.postMessage({ type: 'init' });
+}
+
+async function takeFile(file) {
+  if (!file) return;
+  $('csvname').textContent = file.name + ' · ' + (file.size / 1048576).toFixed(1) + ' MB';
+  csvBuf = await file.arrayBuffer(); inspected = false; canRun();
+  showErr('inerr', ''); $('results').hidden = true;
+  if (ready) inspect(); else engine('', 'Datei geladen. Warte auf Analyse-Umgebung …');
+}
+function inspect() { worker.postMessage({ type: 'inspect', csv: csvBuf.slice(0) }); }
+
+function showPreview(d) {
+  const m = d.meta; inspected = true; canRun();
+  $('k_del').textContent = m.delivery; $('k_f').textContent = m.n_funds;
+  $('k_p').textContent = m.n_pos.toLocaleString('de-CH'); $('k_s').textContent = m.stichtage.split(', ').length;
+  $('stichnote').textContent = m.stichtage_differ ? 'Hinweis: Die Stichtage der Fonds unterscheiden sich (' + m.stichtage + ').' : 'Stichtag: ' + m.stichtage;
+  const t = $('fundtab'); t.innerHTML = '<thead><tr><th>ISIN</th><th>Kurzname</th><th>Fondsname</th><th>Währung</th><th>Stichtag</th><th class="num">Positionen</th></tr></thead>';
+  const tb = document.createElement('tbody');
+  d.funds.forEach(f => { const tr = document.createElement('tr');
+    [f.isin, f.short, f.name, f.ccy, f.date, f.pos].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 5) td.className = 'num'; tr.append(td); });
+    tb.append(tr); });
+  t.append(tb); $('preview').hidden = false;
+}
+
+function setStep(k) {
+  $('steps').hidden = false;
+  [...$('steps').children].forEach((li, i) => li.className = i < k ? 'done' : (i === k ? 'run' : ''));
+}
+
+function showResults(s) {
+  setStep(5);
+  blobUrls.forEach(u => URL.revokeObjectURL(u)); blobUrls = [];
+  $('notes').textContent = (s.notes || []).join(' ');
+  const dl = $('t_dl'); dl.innerHTML = '';
+  for (const f of s.files) {
+    const ext = f.split('.').pop(); const url = URL.createObjectURL(new Blob([s.blobs[f]], { type: MIME[ext] })); blobUrls.push(url);
+    const it = document.createElement('div'); it.className = 'item';
+    const txt = document.createElement('div'); const b = document.createElement('b'); b.textContent = FILES[f][0];
+    const sp = document.createElement('span'); sp.textContent = FILES[f][1] + ' (' + f + ')'; txt.append(b, sp);
+    const a = document.createElement('a'); a.className = 'btn ghost'; a.href = url; a.download = f; a.textContent = 'Herunterladen';
+    it.append(txt, a); dl.append(it);
+  }
+  const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Die Excel-Dateien enthalten Formeln (Totale, Prüfungen); Excel berechnet sie beim Öffnen.'; dl.append(p);
+  // Inhalte aus der eigenen Auswertung (Python), nicht aus fremden Quellen
+  $('t_ov').innerHTML = s.overview; $('gics').innerHTML = s.gics; $('ccy').innerHTML = s.ccy; $('reg').innerHTML = s.region;
+  const sel = $('fundsel'); sel.innerHTML = '';
+  Object.keys(s.details).forEach(isin => sel.append(new Option(isin + ' · ' + (s.names[isin] || ''), isin)));
+  sel.onchange = () => { $('detail').innerHTML = s.details[sel.value]; }; sel.onchange();
+  const ch = $('t_ch'); ch.innerHTML = '';
+  s.charts.forEach(c => { const d = document.createElement('div'); const h = document.createElement('h4'); h.textContent = c.title;
+    const img = new Image(); img.src = 'data:image/png;base64,' + c.png; img.alt = c.title; d.append(h, img); ch.append(d); });
+  $('results').hidden = false; selectTab('t_dl'); $('results').scrollIntoView({ behavior: 'smooth' });
+  $('runbtn').disabled = false; $('runbtn').textContent = '↻ Analyse neu starten';
+}
+
+function selectTab(id) {
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === id));
+  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== id);
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectTab(b.dataset.t); });
+
+$('csv').addEventListener('change', e => takeFile(e.target.files[0]));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => takeFile(e.dataTransfer.files[0]));
+
+$('runbtn').addEventListener('click', async () => {
+  $('runbtn').disabled = true; showErr('runerr', ''); setStep(0);
+  const tf = $('tpl').files[0];
+  worker.postMessage({ type: 'run', tpl: tf ? await tf.arrayBuffer() : null });
+});
+
+startWorker();
+</script>
+</body>
+</html>
