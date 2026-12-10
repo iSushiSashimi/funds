@@ -71,6 +71,14 @@
   select { font: inherit; padding: 7px 10px; border-radius: 6px; border: 1px solid #b9c3d3; max-width: 100%; }
   footer { font-size: 13px; color: var(--muted); }
   footer ul { margin: 6px 0 0; padding-left: 18px; }
+  .db-login { display: grid; gap: 10px; max-width: 380px; }
+  .db-login label { font-size: 14px; color: var(--muted); display: grid; gap: 4px; }
+  .db-login input { font: inherit; padding: 8px 10px; border: 1px solid #b9c3d3; border-radius: 6px; }
+  .linkbtn { background: none; border: 0; color: var(--blue); cursor: pointer; padding: 0; text-decoration: underline; font-size: 14px; }
+  .okmsg { background: #e8f5ec; color: #0a5c1c; border: 1px solid #b9e0c3; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+  .dbbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .dbsel { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 12px; }
+  .bar { display: inline-block; height: 8px; background: var(--blue); border-radius: 2px; vertical-align: middle; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -82,6 +90,47 @@
 </div></header>
 
 <main>
+  <section class="card" id="db">
+    <div class="dbbar">
+      <h2 style="margin:0">Gespeicherte Ergebnisse (Datenbank)</h2>
+      <span class="note" id="db_user"></span>
+    </div>
+    <div id="db_msg" class="okmsg" hidden></div>
+    <div id="db_err" class="err" hidden></div>
+
+    <form id="db_login" class="db-login" hidden>
+      <p class="note" style="margin:0">Anmelden, um die in der Datenbank gespeicherten Auswertungen anzusehen.</p>
+      <label>E-Mail<input type="email" id="db_email" autocomplete="username" required></label>
+      <label>Passwort<input type="password" id="db_pw" autocomplete="current-password" required></label>
+      <div class="row"><button class="btn" type="submit" id="db_go">Anmelden</button>
+        <button class="linkbtn" type="button" id="db_forgot">Passwort festlegen / vergessen</button></div>
+    </form>
+
+    <form id="db_reset" class="db-login" hidden>
+      <p class="note" style="margin:0">Neues Passwort festlegen (mindestens 8 Zeichen).</p>
+      <label>Neues Passwort<input type="password" id="db_new1" autocomplete="new-password" minlength="8" required></label>
+      <label>Wiederholen<input type="password" id="db_new2" autocomplete="new-password" minlength="8" required></label>
+      <div><button class="btn" type="submit">Passwort speichern</button></div>
+    </form>
+
+    <div id="db_view" hidden>
+      <div class="dbsel">
+        <label>Lieferung <select id="db_lief" aria-label="Lieferung"></select></label>
+        <label>Fonds <select id="db_fonds" aria-label="Fonds"></select></label>
+        <button class="btn ghost" type="button" id="db_logout">Abmelden</button>
+      </div>
+      <div class="kpis" id="db_kpis"></div>
+      <div class="tabs" role="tablist" id="db_tabs">
+        <button role="tab" data-t="dbt_auf" aria-selected="true">Aufteilung</button>
+        <button role="tab" data-t="dbt_fs">Fund Splitting</button>
+        <button role="tab" data-t="dbt_pos">Positionen</button>
+      </div>
+      <div id="dbt_auf" class="dbtab details"></div>
+      <div id="dbt_fs" class="dbtab scroll" hidden></div>
+      <div id="dbt_pos" class="dbtab" hidden></div>
+    </div>
+  </section>
+
   <section class="card" id="upload">
     <h2><span class="step">1</span>Datei hochladen</h2>
     <div class="row">
@@ -256,5 +305,6 @@ $('runbtn').addEventListener('click', async () => {
 
 startWorker();
 </script>
+<script src="db.js"></script>
 </body>
 </html>

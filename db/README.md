@@ -10,8 +10,12 @@ Tabellen in `neondb` (Branch `production`):
 | `fund_splitting` | Werte im Layout der Vorlage (`zeile` = Excel-Zeile, `gewicht` = Spalte D, `gewicht_gerundet` = Spalte G) |
 | `position` | Einzelpositionen (Gewicht in %) |
 
-Lesezugriff über die Neon Data API mit der Rolle `anonymous` (nur SELECT, RLS-Policy `lesen_oeffentlich`).
-Schreiben nur mit dem Datenbank-Besitzer.
+Lesezugriff nur für angemeldete Benutzer: Anmeldung über Neon Auth (E-Mail + Passwort, Registrierung deaktiviert),
+Abfrage über die Neon Data API mit dem JWT aus `/auth/token` (Rolle `authenticated`, RLS-Policy `lesen_angemeldet`, nur SELECT).
+Kein anonymer Zugriff. Schreiben nur mit dem Datenbank-Besitzer.
+
+Benutzer werden in der Neon-Konsole unter «Auth» angelegt. Das Passwort setzt der Benutzer selbst über
+«Passwort festlegen / vergessen» auf der Web-Seite (`web/db.js`).
 
 ## Neue Lieferung laden
 

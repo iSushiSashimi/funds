@@ -6,7 +6,7 @@ src = pathlib.Path(__file__).resolve().parent
 dist = src / "dist"
 shutil.rmtree(dist, ignore_errors=True)
 (dist / "py").mkdir(parents=True)
-for f in ("index.html", "worker.js"):
+for f in ("index.html", "worker.js", "db.js"):
     shutil.copy(src / f, dist / f)
 for p in sorted((src / "py").glob("*.py")):
     shutil.copy(p, dist / "py" / (p.name + ".txt"))
